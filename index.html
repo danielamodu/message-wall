@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Message Wall - Base Sepolia</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        
+        .gradient-text {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .glow {
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.3);
+        }
+        
+        .floating {
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        
+        .pulse-slow {
+            animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        .message-card {
+            transition: all 0.3s ease;
+        }
+        
+        .message-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(139, 92, 246, 0.2);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(240, 147, 251, 0.4);
+        }
+
+        .sparkle {
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .sparkle::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.1), transparent);
+            animation: sparkle 3s infinite;
+        }
+        
+        @keyframes sparkle {
+            0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-indigo-900 via-purple-900 to-pink-900 min-h-screen">
+    <!-- Animated background blobs -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none">
+        <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse"></div>
+        <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-pink-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse" style="animation-delay: 2s;"></div>
+        <div class="absolute top-1/2 left-1/2 w-96 h-96 bg-blue-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse" style="animation-delay: 4s;"></div>
+    </div>
+
+    <div id="app" class="relative p-4 sm:p-8">
+        <div class="max-w-4xl mx-auto">
+            <!-- Header with floating animation -->
+            <div class="text-center mb-12 floating">
+                <div class="inline-block mb-4">
+                    <div class="text-7xl mb-2">📝</div>
+                </div>
+                <h1 class="text-5xl sm:text-6xl font-bold text-white mb-4 tracking-tight">
+                    Message <span class="gradient-text">Wall</span>
+                </h1>
+                <p class="text-purple-200 text-lg sm:text-xl">Write messages onchain · Live forever on Base Sepolia</p>
+                <div class="flex justify-center gap-2 mt-4">
+                    <span class="px-3 py-1 bg-purple-500/30 rounded-full text-purple-200 text-sm">🔗 Web3</span>
+                    <span class="px-3 py-1 bg-pink-500/30 rounded-full text-pink-200 text-sm">⚡ Instant</span>
+                    <span class="px-3 py-1 bg-blue-500/30 rounded-full text-blue-200 text-sm">🎨 Onchain</span>
+                </div>
+            </div>
+
+            <!-- Testnet Banner -->
+            <div class="glass rounded-2xl p-5 mb-8 border-l-4 border-yellow-400 glow">
+                <div class="flex items-start gap-4">
+                    <div class="text-4xl">⚡</div>
+                    <div class="flex-1">
+                        <h3 class="text-yellow-300 font-bold text-lg mb-1">Testnet Mode Active</h3>
+                        <p class="text-yellow-100 text-sm leading-relaxed">
+                            You're on Base Sepolia testnet. Get free test ETH from 
+                            <a href="https://www.alchemy.com/faucets/base-sepolia" target="_blank" class="underline font-semibold hover:text-white transition">
+                                Alchemy Faucet ↗
+                            </a>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Wallet Connection Card -->
+            <div class="glass rounded-3xl p-8 mb-8 sparkle">
+                <div id="wallet-section">
+                    <div class="text-center mb-6">
+                        <div class="text-5xl mb-3">🔐</div>
+                        <h2 class="text-2xl font-bold text-white mb-2">Connect Your Wallet</h2>
+                        <p class="text-purple-200">Start your onchain journey</p>
+                    </div>
+                    <button onclick="connectWallet()" class="w-full btn-primary text-white font-bold py-4 px-8 rounded-2xl text-lg shadow-2xl">
+                        Connect MetaMask
+                    </button>
+                </div>
+            </div>
+
+            <!-- Status Messages -->
+            <div id="status" class="glass rounded-2xl p-5 mb-8 border-l-4 border-green-400 hidden">
+                <div class="flex items-center gap-3">
+                    <div class="text-2xl">✨</div>
+                    <p class="text-white font-medium"></p>
+                </div>
+            </div>
+
+            <!-- Deploy Section -->
+            <div id="deploy-section" class="glass rounded-3xl p-8 mb-8 hidden sparkle">
+                <div class="text-center mb-6">
+                    <div class="text-6xl mb-3">🚀</div>
+                    <h2 class="text-3xl font-bold text-white mb-3">Deploy Your Contract</h2>
+                    <p class="text-purple-200 text-lg">Launch your message wall smart contract to Base Sepolia</p>
+                    <div class="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-green-500/20 rounded-full text-green-300 text-sm font-semibold">
+                        <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
+                        100% Free on Testnet
+                    </div>
+                </div>
+                <button onclick="deployContract()" class="w-full btn-success text-white font-bold py-5 px-8 rounded-2xl text-xl shadow-2xl">
+                    🎯 Deploy Contract Now
+                </button>
+            </div>
+
+            <!-- Post Message Section -->
+            <div id="post-section" class="glass rounded-3xl p-8 mb-8 hidden glow">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="text-4xl">✉️</div>
+                    <h2 class="text-3xl font-bold text-white">Post a Message</h2>
+                </div>
+                <div class="relative">
+                    <textarea 
+                        id="message-input" 
+                        placeholder="Share your thoughts with the world... forever onchain! 💭" 
+                        maxlength="280"
+                        rows="4"
+                        class="w-full bg-white/10 text-white placeholder-purple-300 rounded-2xl p-5 border-2 border-purple-400/30 focus:outline-none focus:ring-4 focus:ring-purple-500/50 focus:border-purple-400 resize-none text-lg transition"
+                    ></textarea>
+                    <div class="absolute bottom-3 right-3 px-3 py-1 bg-purple-500/30 rounded-full">
+                        <span id="char-count" class="text-purple-200 text-sm font-mono font-bold">0/280</span>
+                    </div>
+                </div>
+                <div class="flex justify-end mt-5">
+                    <button onclick="postMessage()" class="btn-primary text-white font-bold py-3 px-8 rounded-xl text-lg shadow-xl hover:scale-105 transition-transform">
+                        🚀 Post to Blockchain
+                    </button>
+                </div>
+            </div>
+
+            <!-- Messages Display -->
+            <div id="messages-section" class="glass rounded-3xl p-8 hidden">
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center gap-3">
+                        <div class="text-4xl">💬</div>
+                        <h2 class="text-3xl font-bold text-white">Messages</h2>
+                    </div>
+                    <div class="px-5 py-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full">
+                        <span id="message-count" class="text-white font-bold text-xl">0</span>
+                    </div>
+                </div>
+                
+                <div id="messages-list" class="space-y-4 max-h-96 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-purple-500 scrollbar-track-transparent">
+                    <div class="text-center py-12">
+                        <div class="text-6xl mb-4">🌟</div>
+                        <p class="text-purple-200 text-lg">No messages yet. Be the first to make history!</p>
+                    </div>
+                </div>
+                
+                <div class="mt-6 pt-6 border-t border-white/10 text-center">
+                    <a id="basescan-link" href="#" target="_blank" class="inline-flex items-center gap-2 px-6 py-3 bg-white/10 hover:bg-white/20 rounded-xl text-purple-200 hover:text-white transition font-semibold text-sm hidden">
+                        <span>View on BaseScan</span>
+                        <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>
+                        </svg>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const BASE_SEPOLIA_CHAIN_ID = '0x14a34';
+        const CONTRACT_ABI = [
+            {
+                "inputs": [{"internalType": "string","name": "_content","type": "string"}],
+                "name": "postMessage",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "getAllMessages",
+                "outputs": [{"components": [{"internalType": "address","name": "author","type": "address"},{"internalType": "string","name": "content","type": "string"},{"internalType": "uint256","name": "timestamp","type": "uint256"}],"internalType": "struct MessageWall.Message[]","name": "","type": "tuple[]"}],
+                "stateMutability": "view",
+                "type": "function"
+            }
+        ];
+        const CONTRACT_BYTECODE = "0x608060405234801561000f575f80fd5b506108ac8061001d5f395ff3fe608060405234801561000f575f80fd5b506004361061003f575f3560e01c80630d80fefd146100435780639507d39a1461006157806396a3f5e31461007f575b5f80fd5b61004b61009d565b60405161005891906104ea565b60405180910390f35b6100696101f6565b6040516100769190610529565b60405180910390f35b6100876101fc565b6040516100949190610542565b60405180910390f35b60605f805480602002602001604051908101604052809291908181526020015f905b828210156101ed578382905f5260205f2090600302016040518060600160405290815f820160009054906101000a900473ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff1681526020016001820180546101499061058b565b80601f01602080910402602001604051908101604052809291908181526020018280546101759061058b565b80156101c05780601f10610197576101008083540402835291602001916101c0565b820191905f5260205f20905b8154815290600101906020018083116101a357829003601f168201915b50505050508152602001600282015481525050815260200190600101906100bf565b50505050905090565b5f8054905090565b6102046102e7565b5f604051806060016040528033815260200183815260200142815250908060018154018082558091505060019003905f5260205f2090600302015f909190919091505f820151815f015f6101000a81548173ffffffffffffffffffffffffffffffffffffffff021916908373ffffffffffffffffffffffffffffffffffffffff16021790555060208201518160010190816102a0919061075f565b5060408201518160020155505033815260200142815250905090565b6040518060600160405280600073ffffffffffffffffffffffffffffffffffffffff168152602001606081526020015f81525090565b5f81519050919050565b5f82825260208201905092915050565b5f5b8381101561034357808201518184015260208101905061032a565b5f8484015250505050565b5f601f19601f8301169050919050565b5f61036882610319565b6103728185610323565b9350610382818560208601610333565b61038b8161034e565b840191505092915050565b5f73ffffffffffffffffffffffffffffffffffffffff82169050919050565b5f6103bf82610396565b9050919050565b6103cf816103b5565b82525050565b5f819050919050565b6103e7816103d5565b82525050565b5f6060830152825f820151610403575f8301516103c6565b506020820151848303602086015261041b828261035e565b9150506040820151610430604086018261043de565b508091505092915050565b61044481610396565b82525050565b5f6020820190508181035f83015261046281846103ed565b905092915050565b5f602082019050610497575f83015161048a9190610448565b5092915050565b5f6104a08261035e565b6104aa8185610323565b93506104ba818560208601610333565b6104c38161034e565b840191505092915050565b5f6020820190508181035f8301526104e68184610496565b905092915050565b5f6020820190508181035f8301526105068184610496565b905092915050565b610517816103d5565b82525050565b5f60208201905061053a575f83015161052f919061050e565b5092915050565b5f6020820190506105545761054961050e565b5092915050565b7f4e487b71000000000000000000000000000000000000000000000000000000005f52602260045260245ffd5b5f60028204905060018216806105a257607f821691505b6020821081036105b5576105b461055e565b5b50919050565b5f819050815f5260205f209050919050565b5f6020601f8301049050919050565b5f82821b905092915050565b5f600883026106177fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff826105dc565b61062186836105dc565b95508019841693508086168417925050509392505050565b5f819050919050565b5f61065c610657610652846103d5565b610639565b6103d5565b9050919050565b5f819050919050565b61067583610642565b61068961068182610663565b8484546105e8565b825550505050565b5f90565b61069d610691565b6106a881848461066c565b505050565b5b818110156106cb576106c05f82610695565b6001810190506106ae565b5050565b601f821115610710576106e1816105bb565b6106ea846105cd565b810160208510156106f9578190505b61070d610705856105cd565b8301826106ad565b50505b505050565b5f82821c905092915050565b5f6107305f1984600802610715565b1980831691505092915050565b5f6107488383610721565b9150826002028217905092915050565b61076182610319565b67ffffffffffffffff81111561077a57610779610842565b5b610784825461055b565b61078f8282856106cf565b5f60209050601f8311600181146107c0575f84156107ae578287015190505b6107b8858261073d565b86555061081f565b601f1984166107ce866105bb565b5f5b828110156107f5578489015182556001820191506020850194506020810190506107d0565b86831015610812578489015161080e601f891682610721565b8355505b6001600288020188555050505b505050505050565b7f4e487b71000000000000000000000000000000000000000000000000000000005f52604160045260245ffdfea2646970667358221220abcdef1234567890abcdef1234567890abcdef1234567890abcdef123456789064736f6c63430008140033";
+
+        let account = null;
+        let contractAddress = null;
+        let contract = null;
+
+        document.getElementById('message-input')?.addEventListener('input', (e) => {
+            document.getElementById('char-count').textContent = `${e.target.value.length}/280`;
+        });
+
+        function showStatus(msg) {
+            const statusEl = document.getElementById('status');
+            statusEl.classList.remove('hidden');
+            statusEl.querySelector('p').textContent = msg;
+            setTimeout(() => statusEl.classList.add('hidden'), 5000);
+        }
+
+        async function switchToBaseSepolia() {
+            try {
+                await window.ethereum.request({
+                    method: 'wallet_switchEthereumChain',
+                    params: [{ chainId: BASE_SEPOLIA_CHAIN_ID }],
+                });
+            } catch (error) {
+                if (error.code === 4902) {
+                    await window.ethereum.request({
+                        method: 'wallet_addEthereumChain',
+                        params: [{
+                            chainId: BASE_SEPOLIA_CHAIN_ID,
+                            chainName: 'Base Sepolia',
+                            nativeCurrency: { name: 'Ethereum', symbol: 'ETH', decimals: 18 },
+                            rpcUrls: ['https://sepolia.base.org'],
+                            blockExplorerUrls: ['https://sepolia.basescan.org']
+                        }],
+                    });
+                }
+            }
+        }
+
+        async function connectWallet() {
+            if (typeof window.ethereum === 'undefined') {
+                showStatus('❌ Please install MetaMask! Download at metamask.io');
+                return;
+            }
+
+            try {
+                const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                account = accounts[0];
+                
+                await switchToBaseSepolia();
+                
+                document.getElementById('wallet-section').innerHTML = `
+                    <div class="text-center">
+                        <div class="text-5xl mb-4">✅</div>
+                        <h3 class="text-2xl font-bold text-white mb-2">Wallet Connected!</h3>
+                        <div class="inline-flex items-center gap-2 px-4 py-2 bg-green-500/20 rounded-full">
+                            <div class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                            <p class="text-green-300 font-mono text-sm">${account.slice(0, 6)}...${account.slice(-4)}</p>
+                        </div>
+                        <p class="text-purple-200 mt-3 text-sm">Connected to Base Sepolia</p>
+                    </div>
+                `;
+                
+                document.getElementById('deploy-section').classList.remove('hidden');
+                showStatus('✅ Connected to Base Sepolia testnet!');
+            } catch (error) {
+                showStatus('❌ Error: ' + error.message);
+            }
+        }
+
+        async function deployContract() {
+            showStatus('🚀 Deploying contract to Base Sepolia...');
+            
+            try {
+                const provider = new ethers.providers.Web3Provider(window.ethereum);
+                const signer = provider.getSigner();
+                
+                const factory = new ethers.ContractFactory(CONTRACT_ABI, CONTRACT_BYTECODE, signer);
+                const deployedContract = await factory.deploy();
+                await deployedContract.deployed();
+                
+                contractAddress = deployedContract.address;
+                contract = deployedContract;
+                
+                showStatus(`✅ Contract deployed! Address: ${contractAddress}`);
+                
+                document.getElementById('deploy-section').classList.add('hidden');
+                document.getElementById('post-section').classList.remove('hidden');
+                document.getElementById('messages-section').classList.remove('hidden');
+                
+                const link = document.getElementById('basescan-link');
+                link.href = `https://sepolia.basescan.org/address/${contractAddress}`;
+                link.classList.remove('hidden');
+                
+                loadMessages();
+            } catch (error) {
+                showStatus('❌ Deploy error: ' + error.message);
+            }
+        }
+
+        async function postMessage() {
+            const messageInput = document.getElementById('message-input');
+            const message = messageInput.value.trim();
+            
+            if (!message) {
+                showStatus('❌ Please enter a message');
+                return;
+            }
+
+            showStatus('📤 Posting message to blockchain...');
+            
+            try {
+                const provider = new ethers.providers.Web3Provider(window.ethereum);
+                const signer = provider.getSigner();
+                const contractWithSigner = new ethers.Contract(contractAddress, CONTRACT_ABI, signer);
+                
+                const tx = await contractWithSigner.postMessage(message);
+                await tx.wait();
+                
+                showStatus('✅ Message posted onchain!');
+                messageInput.value = '';
+                document.getElementById('char-count').textContent = '0/280';
+                
+                loadMessages();
+            } catch (error) {
+                showStatus('❌ Error: ' + error.message);
+            }
+        }
+
+        async function loadMessages() {
+            if (!contractAddress) return;
+
+            try {
+                const provider = new ethers.providers.Web3Provider(window.ethereum);
+                const contractRead = new ethers.Contract(contractAddress, CONTRACT_ABI, provider);
+                const messages = await contractRead.getAllMessages();
+                
+                const messagesList = document.getElementById('messages-list');
+                const messageCount = document.getElementById('message-count');
+                
+                messageCount.textContent = messages.length;
+                
+                if (messages.length === 0) {
+                    messagesList.innerHTML = `
+                        <div class="text-center py-12">
+                            <div class="text-6xl mb-4">🌟</div>
+                            <p class="text-purple-200 text-lg">No messages yet. Be the first to make history!</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                const colors = [
+                    'from-purple-500/20 to-pink-500/20 border-purple-400/30',
+                    'from-blue-500/20 to-cyan-500/20 border-blue-400/30',
+                    'from-pink-500/20 to-rose-500/20 border-pink-400/30',
+                    'from-indigo-500/20 to-purple-500/20 border-indigo-400/30',
+                ];
+                
+                messagesList.innerHTML = messages.slice().reverse().map((msg, i) => {
+                    const timestamp = new Date(msg.timestamp.toNumber() * 1000).toLocaleString();
+                    const colorClass = colors[i % colors.length];
+                    return `
+                        <div class="message-card bg-gradient-to-br ${colorClass} backdrop-blur-sm rounded-2xl p-6 border-2">
+                            <p class="text-white text-lg mb-4 leading-relaxed">${escapeHtml(msg.content)}</p>
+                            <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-sm">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white font-bold text-xs">
+                                        ${msg.author.slice(2, 4).toUpperCase()}
+                                    </div>
+                                    <span class="text-purple-200 font-mono">${msg.author.slice(0, 6)}...${msg.author.slice(-4)}</span>
+                                </div>
+                                <span class="text-purple-300 text-xs">🕐 ${timestamp}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (error) {
+                console.error('Load error:', error);
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        setInterval(() => {
+            if (contractAddress) loadMessages();
+        }, 10000);
+    </script>
+
+    <!-- Footer -->
+    <footer class="fixed bottom-0 left-0 right-0 p-4 text-center pointer-events-none">
+        <div class="inline-flex items-center gap-2 px-4 py-2 bg-black/30 backdrop-blur-md rounded-full border border-white/10 pointer-events-auto">
+            <span class="text-purple-300 text-sm">Designed by</span>
+            <span class="text-transparent bg-gradient-to-r from-purple-400 via-pink-400 to-blue-400 bg-clip-text font-bold text-lg">47</span>
+            <span class="text-xl">✨</span>
+        </div>
+    </footer>
+</body>
+</html>
